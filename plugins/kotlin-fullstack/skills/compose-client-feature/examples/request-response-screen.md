@@ -43,18 +43,20 @@ class ClassPickerViewModel(
     private val mapper = ClassPickerUiMapper
 
     private val _uiState = MutableStateFlow(ClassPickerUiState())
-    val uiState: StateFlow<ClassPickerUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<ClassPickerUiEvent>(Channel.UNLIMITED)
     val events: Flow<ClassPickerUiEvent> = _events.receiveAsFlow()
 
     private val reload = Channel<Unit>(Channel.CONFLATED)
 
-    init {
-        // collectLatest: a Retry while a load is in flight cancels it, so a stale answer cannot
-        // arrive second and overwrite a fresh one. No job to keep, nothing to forget to cancel.
-        viewModelScope.launch { reload.receiveAsFlow().onStart { emit(Unit) }.collectLatest { load() } }
-    }
+    // collectLatest: a Retry while a load is in flight cancels it, so a stale answer cannot
+    // arrive second and overwrite a fresh one. No job to keep, nothing to forget to cancel.
+    private val loads = flow<Nothing> { reload.receiveAsFlow().onStart { emit(Unit) }.collectLatest { load() } }
+
+    // The loads ride in the upstream of the state, so the first request leaves when a Screen first
+    // collects, not when the object is constructed. There is no init block.
+    val uiState: StateFlow<ClassPickerUiState> =
+        merge(_uiState, loads).stateIn(viewModelScope, SharingStarted.Lazily, _uiState.value)
 
     fun onAction(action: ClassPickerUiAction) {
         when (action) {
@@ -112,7 +114,8 @@ fun ClassPickerScreen(viewModel: ClassPickerViewModel = koinViewModel(), onOrder
     // the composition, so a class picker underneath a trip stops asking.
     LaunchedEffect(viewModel) { viewModel.watch() }
 
-    LaunchedEffect(Unit) { viewModel.events.collect { /* Ordered → onOrdered, Failed → snackbar */ } }
+    val ordered by rememberUpdatedState(onOrdered)
+    LaunchedEffect(viewModel) { viewModel.events.collect { /* Ordered → ordered(it.id), Failed → snackbar */ } }
 
     ClassPickerContent(state, viewModel::onAction)
 }
@@ -120,8 +123,8 @@ fun ClassPickerScreen(viewModel: ClassPickerViewModel = koinViewModel(), onOrder
 
 ## The rules, and what each one is for
 
-- **One private `MutableStateFlow`, exposed with `asStateFlow()`, written only through
-  `update { }`.** `_uiState.value = _uiState.value.copy(…)` is a read, a copy and a write, and
+- **One private `MutableStateFlow`, written only through `update { }`.**
+  `_uiState.value = _uiState.value.copy(…)` is a read, a copy and a write, and
   this screen already has three writers: the first load in `viewModelScope`, the poll in the
   composition's scope, the order. They stay correct only while every one of them runs on the
   main thread and none suspends between the read and the write; `update` costs nothing and
@@ -131,6 +134,14 @@ fun ClassPickerScreen(viewModel: ClassPickerViewModel = koinViewModel(), onOrder
 - **A reload is a trigger collected with `collectLatest`**, with `onStart { emit(Unit) }` for
   the first load. A hand-kept `loadJob?.cancel()` does the same thing with a field that the
   next loader added to the view model has to remember.
+- **The loop is not launched from `init`; it is merged into the upstream of `uiState`.** A
+  constructor that launches makes the request for whoever constructs the object, shown or not;
+  here the first request leaves when a Screen first collects. `SharingStarted.Lazily`, not
+  `WhileSubscribed`: the answer was asked for once and does not go stale because the screen is
+  covered, and a load in flight survives a rotation as it did in `viewModelScope` before. What
+  must stop when the screen is covered is the poll, which is why the poll is not in this
+  upstream. The price is the one the derived shape already pays: `uiState.value` is the initial
+  state until something collects.
 - **A flag that guards a request is set before the coroutine is launched**, in the same step
   that tests it (`getAndUpdate`). Set inside the coroutine, it depends on the launch running
   immediately — true on `Dispatchers.Main.immediate`, false under a test dispatcher, which is
@@ -159,15 +170,21 @@ fun ClassPickerScreen(viewModel: ClassPickerViewModel = koinViewModel(), onOrder
 
 ## Tests
 
-`uiState.value` after `advanceUntilIdle()` is a real reading here: nothing is behind a
-`stateIn(WhileSubscribed)`, so the caveat in `kmp-testing` about a state that stays at its
-initial value does not apply. Events are a buffered `Channel`, so they are read after the fact
-with `events.first()` rather than collected alongside.
+The state is behind `stateIn`, so the caveat in `kmp-testing` applies here as well: nothing
+loads, and `uiState.value` is the initial state, until something collects. Under `Lazily` one
+collector is enough for the whole test. Events are a buffered `Channel`, so they are read after
+the fact with `events.first()` rather than collected alongside.
 
 ```kotlin
+/** What a Screen does by collecting. Without it the view model has asked for nothing. */
+private fun TestScope.shown(model: ClassPickerViewModel) {
+    backgroundScope.launch { model.uiState.collect {} }
+    runCurrent()   // starts the collector queued in the background scope, and with it the first load
+}
 @Test
 fun `a driver who comes online turns the tiles live without a restart`() = runTest(dispatcher) {
     val model = viewModel()
+    shown(model)
     advanceUntilIdle()
     assertNull(model.uiState.value.quotes.first().pickupEtaSeconds, "the fixture already had a car")
 
@@ -182,6 +199,7 @@ fun `a driver who comes online turns the tiles live without a restart`() = runTe
 @Test
 fun `a failed refresh keeps what is already drawn`() = runTest(dispatcher) {
     val model = viewModel()
+    shown(model)
     advanceUntilIdle()
     val before = model.uiState.value.quotes
 

@@ -32,7 +32,9 @@ to layout, navigation is `var route by mutableStateOf(...)` with a `when`, and t
 mutates one big `MutableStateFlow` from twelve places.
 
 Boundaries: the wire shape is `kmp-shared-contract`; tests in detail are `kmp-testing`; module
-cutting and build files are `kmp-project-structure`.
+cutting and build files are `kmp-project-structure`; the API of a reusable component is
+`compose-kit-component`. This skill says where state and effects live; which effect API and which
+key, case by case, is `compose-state-and-effects` where it is installed (README, "Companion skills").
 
 ## The three layers, and who may see whom
 
@@ -173,8 +175,10 @@ class AccountsListViewModel(
     /** A failing source is reported into the flags and completes; combine keeps its last value. A catch after stateIn would be too late: the exception has already cancelled viewModelScope. */
     private fun <T> Flow<T>.reported(): Flow<T> = catch { e -> uiFlags.update { it.copy(errorMessage = mapper.toMessage(e)) } }
 
+    private val loads = flow<Nothing> { merge(refreshTrigger.receiveAsFlow(), filter).collectLatest { load() } }
+
     val uiState: StateFlow<AccountsListUiState> =
-        combine(observeAccountsUseCase(Unit).reported(), observeCurrenciesUseCase(Unit).reported(), filter, uiFlags) { accounts, currencies, filter, flags ->
+        merge(loads, combine(observeAccountsUseCase(Unit).reported(), observeCurrenciesUseCase(Unit).reported(), filter, uiFlags) { accounts, currencies, filter, flags ->
             val visible = accounts.filter(filter::matches)
             AccountsListUiState(
                 items = visible.map(mapper::toListItem).toImmutableList(),
@@ -187,15 +191,7 @@ class AccountsListViewModel(
                 filtersSheetVisible = flags.filtersSheetVisible,
                 amountsHidden = flags.amountsHidden,
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountsListUiState(loading = true))
-
-    init {
-        // The first load happens because `filter` is a StateFlow and emits its current value on
-        // collection; do not also send to refreshTrigger here, or the screen loads twice.
-        viewModelScope.launch {
-            merge(refreshTrigger.receiveAsFlow(), filter).collectLatest { load() }
-        }
-    }
+        }).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountsListUiState(loading = true))
 
     fun onAction(action: AccountsListUiAction) {
         when (action) {
@@ -224,8 +220,7 @@ The pieces, and why each is where it is:
   screen is doing), turned into a `StateFlow` with `stateIn`. There is no `state.value = ...`
   anywhere; a change to any source re-derives the whole state, so nothing is stale and nothing
   is overwritten. A preference another screen edits (currency, hidden amounts) is one more flow in
-  the `combine`, which is why the main screen shows the new value the moment the user comes back
-  from settings.
+  the `combine`, which is why the main screen shows the new value on return from settings.
 - **`UiFlags` holds the screen's own booleans**: loading, error, which sheet or dialog is open.
   A small data class updated atomically with `uiFlags.update { it.copy(...) }`, separate from the
   data so that showing a sheet does not touch the list and loading does not erase what was
@@ -243,32 +238,38 @@ The pieces, and why each is where it is:
   `Channel(UNLIMITED)` exposed as `receiveAsFlow()` rather than a `SharedFlow(replay = 0)`: an
   event sent while no Screen is collecting (a navigation transition, a rotation) is buffered
   and delivered once, where a replay-less flow drops it. The Screen collects it in
-  `LaunchedEffect(Unit)`; on Android, collect through `repeatOnLifecycle(STARTED)` if the
-  callbacks navigate, so a stopped screen does not. Never a `success: Boolean` in the state that
-  a `LaunchedEffect` watches (it fires again after every recomposition until cleared, and
-  clearing it is one more action), never a `loggedOut` `StateFlow<Boolean>`, never a
+  `LaunchedEffect(viewModel)` and calls its callbacks through `rememberUpdatedState`: the effect
+  outlives recompositions, so keyed on `Unit` it goes on reading a replaced view model's channel,
+  and a callback captured directly stays the first composition's lambda. On Android, collect
+  through `repeatOnLifecycle(STARTED)` if the callbacks navigate, so a stopped screen does not.
+  Never a `success: Boolean` in the state that a `LaunchedEffect` watches (it fires again after
+  every recomposition until cleared), never a `loggedOut` `StateFlow<Boolean>`, never a
   subscription of the navigation graph to a token.
 - **Reloads are `collectLatest` over a trigger**: `merge(refreshTrigger, filter)` so a new
   filter cancels the in-flight load and starts the right one; no `loadJob?.cancel()` bookkeeping.
-  When a load depends on several inputs (selected account × timeframe), `combine` them,
-  `distinctUntilChanged`, then `collectLatest`.
+  The first load is `filter` emitting its current value on collection; do not also send to the
+  trigger, or the screen loads twice. Several inputs (selected account × timeframe): `combine`
+  them, `distinctUntilChanged`, then `collectLatest`.
+- **Nothing is launched from `init`.** The loop (`loads`) emits nothing and is merged into the
+  upstream of `uiState`: it starts with the first collector, stops with the upstream, loads again
+  on return. A constructor that launches makes a request for whoever constructs it (a test that
+  never collects, a screen nobody opened) and its loop goes on under the next screen while the
+  entry is on the back stack. A view model launches only from `onAction`.
 - **`stateIn(WhileSubscribed(5_000))`** stops the upstream when nobody looks for five seconds
   and restarts it on return: a screen behind another screen stops working, and an Android
   configuration change (shorter than the grace) does not restart the upstream. The subscriber
   has to actually leave, which is why the Screen uses `collectAsStateWithLifecycle`, not
   `collectAsState`. Inputs that must survive process death (a filter, a selected id) come from
-  `SavedStateHandle`. In a test `uiState.value` stays at `initialValue` until something
-  collects; see `kmp-testing`.
+  `SavedStateHandle`. In a test `uiState.value` stays at `initialValue` until something collects.
 - **A `UiMapper` object** turns domain into UI items: formatting, icons, `UiText` (a resource id
   or a literal, resolved in Compose). It is a pure function with a test; the view model does not
   format, the Content does not compute.
 - **Errors reach the UI as `UiText`, mapped from `AppError`** by the mapper, not as
   `throwable.message` (which is English from a library, or null).
 
-Immutable collections (`ImmutableList`) in `UiState`: with strong skipping (the default since
-Kotlin 2.0.20) a `List` field no longer prevents skipping, but the state then compares by
-instance; an `ImmutableList` gives value equality and documents that nothing mutates it. A
-preference worth keeping consistently, not a correctness rule.
+Immutable collections (`ImmutableList`) in `UiState`: with strong skipping (default since Kotlin
+2.0.20) a `List` field no longer prevents skipping, but the state then compares by instance; an
+`ImmutableList` gives value equality and documents that nothing mutates it. A preference, not a rule.
 
 ## Screen and Content
 
@@ -280,11 +281,12 @@ fun AccountsListScreen(
     onOpenAccount: (Long) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val openAccount by rememberUpdatedState(onOpenAccount)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is AccountsListUiEvent.OpenAccount -> onOpenAccount(event.id)
+                is AccountsListUiEvent.OpenAccount -> openAccount(event.id)
             }
         }
     }
@@ -384,17 +386,15 @@ default for every feature. [examples/network-and-session.md](examples/network-an
 - [ ] transport errors mapped to `AppError` at the repository; nothing above knows the HTTP client
 - [ ] `UiState` derived by `combine` + `stateIn`, preferences and selections as flows in it — or, for a request-response screen, one private `MutableStateFlow` written only through `update { }`; no `state.value =` either way
 - [ ] `UiFlags` for loading / error / visibility, updated with `update { }`
-- [ ] one `onAction(UiAction)` in, one `events: Flow<UiEvent>` out; navigation only through events
+- [ ] one `onAction(UiAction)` in, one `events: Flow<UiEvent>` out; navigation only through events; no `launch` in `init`, the effect that collects events keyed on the view model
 - [ ] a `UiMapper` with a test; errors as `UiText`
 - [ ] Screen / Content split with sheets and dialogs inside Content; previews for every state
 - [ ] navigation entry, title, root set, callbacks; graph built once
 - [ ] Koin: no default parameters under `*Of`, view models in the graph test, shared use cases in the domain module
 - [ ] tests: mapper, view model over fake repositories (collecting the `stateIn` flow), Content with an `onAction` recorder, screenshots (see `kmp-testing`)
 
-Dependencies the snippets assume: `koin-compose-viewmodel` (`koinViewModel`, `viewModelOf`),
-`lifecycle-runtime-compose` (`collectAsStateWithLifecycle`), `navigation-compose`,
-`kotlinx-collections-immutable`, `kotlinx-coroutines-core`.
+Dependencies the snippets assume: `koin-compose-viewmodel`, `lifecycle-runtime-compose`,
+`navigation-compose`, `kotlinx-collections-immutable`, `kotlinx-coroutines-core`.
 
-Examples: [examples/feature-skeleton.md](examples/feature-skeleton.md) (domain, data, view
-model, state, screen, mapper), [examples/request-response-screen.md](examples/request-response-screen.md),
-[examples/navigation.md](examples/navigation.md), [examples/network-and-session.md](examples/network-and-session.md).
+Examples: [feature-skeleton.md](examples/feature-skeleton.md) (the whole feature), [request-response-screen.md](examples/request-response-screen.md),
+[navigation.md](examples/navigation.md), [network-and-session.md](examples/network-and-session.md).

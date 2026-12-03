@@ -56,6 +56,13 @@ grep -rn --include='*.kt' -E '\.value (\+|-)= ' .
 ```
 
 ```bash
+# A coroutine launched from a view model's init (rule: compose-client-feature — load loops ride in the upstream of uiState)
+grep -rn --include='*ViewModel.kt' -A6 -E '^\s*init \{' . | grep -E '\b(launch|launchIn)\b'
+# An effect keyed on nothing: read its body, and key it on what it collects from or reads
+grep -rnE --include='*.kt' 'LaunchedEffect\((Unit|true)\)' .
+```
+
+```bash
 # Mutable collection types in UiState classes (rule: immutable collections in states, a consistency preference)
 grep -rn --include='*UiState.kt' -E 'val [a-zA-Z]+: (List|Map|Set)<' .
 ```

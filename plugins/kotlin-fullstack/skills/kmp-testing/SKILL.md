@@ -207,7 +207,7 @@ The view model is built **directly**, with **real use cases over fake repositori
 are final classes and thin, the repository interface is the seam that already exists for them,
 and the test then covers the use case too. (In a JVM-only suite a mock of the use case class is
 acceptable; a suite that compiles to native cannot mock.) `Dispatchers.setMain` is replaced
-**before** construction: `init` already launches into `viewModelScope`.
+**before** construction: `stateIn` launches its sharing coroutine into `viewModelScope` there.
 
 ```kotlin
 private val repository = FakeAccountRepository()                 // observe/refresh shape; holds a MutableStateFlow
@@ -245,8 +245,8 @@ fun `AccountClick should emit OpenAccount event`() = runTest(testDispatcher) {
 `viewModel.uiState.value` after `runCurrent()` returns the `initialValue` forever, because the
 upstream `combine` has not started. Collect it: `uiState.test { }`, or
 `backgroundScope.launch { viewModel.uiState.collect {} }` and then `runCurrent()` and `.value`.
-The test that "passes" against the initial value guards nothing. (A request-response screen that
-holds one `MutableStateFlow` has no such trap: `.value` after `advanceUntilIdle()` is a reading.)
+The test that "passes" against the initial value guards nothing. (A request-response screen is
+behind `stateIn(Lazily)`, so that nothing starts in its constructor: it needs the collector too.)
 
 Wait with a loop over a condition, not with `advanceTimeBy` and a guessed number: the condition
 describes what you wait for, the number describes today's implementation. Bound the loop (an
@@ -274,7 +274,10 @@ is on screen for loading, empty, data, error, sheet open) and **wiring** (an `on
 list; click, assert the recorded action). Drive a form with a `MutableStateFlow` collected in
 `setContent` and updated by the test, so the test shows the form reflects state rather than
 storing its own. Find nodes by `testTag` or `contentDescription`, not by visible text — copy
-changes, tags do not. The exception is text that **is** the property under test.
+changes, tags do not. The exception is text that **is** the property under test. What a reusable
+kit component owes on top of this (a golden per state, semantics, the keyboard) is
+`compose-kit-component`; the mechanics of semantics-first assertions and of the test clock are
+`compose-ui-testing-patterns`, where installed (README, "Companion skills").
 
 Two platform traps: in the browser use `awaitIdle()` rather than `waitForIdle()` as the barrier
 after a state change (one event loop; the blocking wait starves the work it waits for); a popup

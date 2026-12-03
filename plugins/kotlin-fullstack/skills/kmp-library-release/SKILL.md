@@ -321,8 +321,9 @@ consumer resolves. So:
   same tag two meanings" (katcher `809a27f`). For a library the repository decides it for you —
   a second `PUT` of a released version is a `409`, "the fix is a new tag rather than a retry"
   (bochka `f097e5c`);
-* the GitHub release names the version, the tag, the sborka run (it runs in sborka's Actions tab,
-  not the library's) and the order relative to our other libraries when there is one;
+* the GitHub release names the version, the tag, the sborka run (in sborka's Actions tab, not the
+  library's) and the order among our libraries when there is one; its notes are the changelog's
+  entry for the version, renamed from `Unreleased` before the tag ([references/changelog.md](references/changelog.md));
 * a snapshot line that tags every publish (kafkakn tags `v<version>` per run) keeps the same rule:
   the tag is written by the run that built it.
 
@@ -386,8 +387,7 @@ with only `gradlePluginPortal()` applies it.
   deployment for Central, before the dispatch for the Portal, where nothing is staged.
 * **Do not re-run a failed publish under the same number.** The second run's error is about the
   first run's leftovers.
-* **Do not bump a consumer on the first artefact** you see; wait for the run, then check every
-  coordinate it takes.
+* **Do not bump a consumer on the first artefact** you see: wait for the run, check every coordinate.
 * **Do not resolve a jar-name collision with `duplicatesStrategy`.** Two modules called `core` or
   `agent` at one version put two different files under one name in a distribution's `lib/`;
   dropping one turns a build failure into a `NoClassDefFoundError` in production. Name the artefact

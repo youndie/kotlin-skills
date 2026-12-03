@@ -22,8 +22,9 @@ Two things make this work and both are decided before any Kotlin is written: the
 will render it. Everything after that is `compose-client-feature` with a ruler.
 
 Boundaries: how the Content, view model and previews are shaped is `compose-client-feature`;
-where the fixture lives and how goldens are kept is `kmp-testing`; this skill owns the two
-ends — getting a trustworthy reference out of the design, and closing the gap to it.
+where the fixture lives and how goldens are kept is `kmp-testing`; the signature of a kit
+component the canvas adds is `compose-kit-component`; this skill owns the two ends — getting a
+trustworthy reference out of the design, and closing the gap to it.
 
 ## Step 0. Check the project first
 
