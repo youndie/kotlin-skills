@@ -49,7 +49,9 @@
         "A failing source flow is caught before combine (a catch on the source), not after stateIn",
         "Opening an account is a UiEvent sent through a Channel and collected by the Screen; the view model does not hold a navigation callback",
         "The Screen collects the state with collectAsStateWithLifecycle, and the Content takes state and onAction only",
-        "Formatting of the balance is in a mapper object or function, not inline in the view model's combine lambda and not in the Content"
+        "Formatting of the balance is in a mapper object or function, not inline in the view model's combine lambda and not in the Content",
+        "No coroutine is launched from the view model's init block: the reload loop is part of the upstream of uiState (for example a flow that emits nothing, merged before stateIn), or otherwise starts with the first collector rather than with the constructor",
+        "The Screen's effect that collects events is keyed on the view model rather than on Unit, and the navigation callback it calls is read through rememberUpdatedState"
       ]
     }
   ]

@@ -236,8 +236,13 @@ class RulesListViewModel(
     /** A failing source completes after writing its error into the flags; combine keeps its last value. */
     private fun <T> Flow<T>.reported(): Flow<T> = catch { e -> uiFlags.update { it.copy(errorMessage = mapper.toMessage(e)) } }
 
+    // The reload loop: it emits nothing and is merged into uiState below, so it runs only while a
+    // Screen collects. Nothing here is a StateFlow that would emit on collection, so the first
+    // load is said out loud with onStart.
+    private val loads = flow<Nothing> { refreshTrigger.receiveAsFlow().onStart { emit(Unit) }.collectLatest { load() } }
+
     val uiState: StateFlow<RulesListUiState> =
-        combine(observeRulesUseCase(Unit).reported(), observeDisplayCurrencyUseCase(Unit).reported(), selected, uiFlags) { rules, currency, selected, flags ->
+        merge(loads, combine(observeRulesUseCase(Unit).reported(), observeDisplayCurrencyUseCase(Unit).reported(), selected, uiFlags) { rules, currency, selected, flags ->
             val simulated = rules.simulate()
             RulesListUiState(
                 days = simulated.mapValues { (_, day) -> day.map { mapper.toItem(it, currency) }.toImmutableList() }.toImmutableMap(),
@@ -247,17 +252,14 @@ class RulesListViewModel(
                 errorMessage = flags.errorMessage,
                 deleteDialogVisible = flags.deleteDialogVisible,
             )
-        }
+        })
             // No flowOn(Dispatchers.Default) here: a hardcoded dispatcher makes the derivation
             // run on a real thread and turns `runCurrent()` in tests into a race. Heavy mapping
             // takes a CoroutineDispatcher constructor parameter (no default) bound by the module.
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RulesListUiState(loading = true))
 
-    init {
-        // One explicit first load: there is no input StateFlow in the trigger here to emit for us.
-        viewModelScope.launch { refreshTrigger.receiveAsFlow().collectLatest { load() } }
-        refreshTrigger.trySend(Unit)
-    }
+    // No init block: constructing the view model starts nothing. The loads begin with the first
+    // collector of uiState and stop five seconds after the last one.
 
     fun onAction(action: RulesListUiAction) {
         when (action) {
@@ -296,7 +298,10 @@ What this buys over a hand-mutated `MutableStateFlow<UiState>`:
   list in the domain flow; `state.value = UiState(error = …)` would have erased it;
 - deleting a selection cannot lose rows to a race, because nothing does read-modify-write on
   the list; the source of truth is the repository;
-- the screen can be tested by pushing values into fake flows and reading one derived state.
+- the screen can be tested by pushing values into fake flows and reading one derived state;
+- a view model that is constructed and never shown asks the server for nothing, and one that is
+  covered by another screen stops refreshing: the loop lives in the upstream of `uiState`, not
+  in a coroutine `init` launched.
 
 ## Screen and Content
 
@@ -307,11 +312,14 @@ fun RulesListScreen(
     onOpenRule: (RuleId) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // The effect below lives across recompositions: it reads the callback of the latest one.
+    val openRule by rememberUpdatedState(onOpenRule)
 
-    LaunchedEffect(Unit) {
+    // Keyed on the view model: under Unit a replaced view model's channel would go on being read.
+    LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is RulesListUiEvent.OpenRule -> onOpenRule(event.id)
+                is RulesListUiEvent.OpenRule -> openRule(event.id)
             }
         }
     }

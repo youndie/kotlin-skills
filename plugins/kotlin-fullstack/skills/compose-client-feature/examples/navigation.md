@@ -67,7 +67,7 @@ fun ManiAppNavHost(navController: NavHostController, appBarState: MainAppBarStat
     // The session may have ended without the person's doing: the server refused the refresh token.
     // Without this the screen stayed on the main page showing "server unreachable" with a countdown —
     // offering to wait for something not worth waiting for. A subscription to the EVENT, not to the token.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(tokenRepository, navController) {
         tokenRepository.expired.collect {
             if (navController.currentDestination?.route != ManiScreen.Welcome.name) {
                 navController.navigateAndClean(ManiScreen.Welcome.name)
