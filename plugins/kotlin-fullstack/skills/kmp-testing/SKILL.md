@@ -373,8 +373,8 @@ A green test does not prove it guards anything. Check a new test by **mutation**
 
 - **The module applies `io.github.youndie.sborka.mutation`** — run
   `./gradlew :<module>:mutationTest -Pmutation.targets=jvm -Pmutation.tests=<NewTest>`. It mutates only the lines
-  changed since `origin/main`. Read the survivors, not the exit code: it is 0 with survivors, and 0 when a
-  misspelt class name ran nothing. The loop, its traps, what to do with a survivor and how to apply the
+  changed since `origin/main`. Read the survivors, not the exit code: it is 0 with survivors, and 0 when
+  nothing was in scope. The loop, its traps, what to do with a survivor and how to apply the
   plugin: [references/mutation-testing.md](references/mutation-testing.md).
 - **It does not, or the change removed code or sits in a `@Composable`** — by hand: commit, undo the change,
   confirm that the test goes red, and that it is the one going red. If **more** tests break than expected,
