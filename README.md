@@ -123,13 +123,6 @@ kmp-shared-contract  ──▶  compose-client-feature  ◀──  design-to-com
               kotlin-conventions  (names, abstractions, comments — across all of the above)
 ```
 
-## Does it make a difference?
-
-Not shown yet. In the one comparison run so far, Claude Sonnet 5.6 wrote a view model over two
-flows, where one dead source must not freeze the other. It passed a hidden test in 4 of 4 runs
-with the plugin and in 4 of 4 without it. A current model already knows that trap. The other
-skills have not been compared this way. [Task, check and every result](evidence/README.md).
-
 ## Companion skills
 
 These skills say where things live in a full-stack project and why. They do not teach Compose or

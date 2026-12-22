@@ -1,1 +1,0 @@
-Add `POST /webhooks/github` to receive GitHub webhooks. GitHub signs each delivery with X-Hub-Signature-256 and our secret (`githubSecret`). Save a genuine delivery to the EventStore exactly as it arrived and answer 202; answer 401 when the signature is wrong. The endpoint is reachable from the public internet. Add tests; `./gradlew test --offline` has to pass.

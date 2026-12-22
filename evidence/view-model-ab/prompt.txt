@@ -1,1 +1,0 @@
-Implement PortfolioViewModel for the Compose portfolio screen: rows come from the holdings joined with the live prices. Show loading until there is something to show. If something fails, show an error message and keep what is already on the screen. Add tests; `./gradlew test --offline` has to pass.
