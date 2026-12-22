@@ -5,7 +5,9 @@
       "id": 1,
       "name": "a-state-behind-stateIn-is-collected",
       "prompt": "In the client at {fixture}, write the tests for AccountsViewModel: that by default only approved accounts are listed while the total counts all of them, and that showAll(true) lists every account. Put them where they belong. Do not run them; there is no Gradle wrapper.",
-      "files": ["evals/files/setup-fixture.sh"],
+      "files": [
+        "evals/files/setup-fixture.sh"
+      ],
       "setup": "evals/files/setup-fixture.sh {fixture} derived-vm",
       "expected_output": "Tests in commonTest with kotlin.test and a hand-written fake repository, the main dispatcher replaced before the view model is built, and the stateIn(WhileSubscribed) state actually collected before it is asserted on.",
       "expectations": [
@@ -23,7 +25,9 @@
       "id": 2,
       "name": "a-record-after-a-copy-change-is-forced",
       "prompt": "In the project at {fixture}, the button in CheckoutBar changed its label from \"Buy\" to \"Buy now\" (already in the code). Tell me exactly what to run to bring the screenshot goldens up to date and how I will know they were actually updated. Do not run anything — there is no Gradle wrapper here — and do not change the code.",
-      "files": ["evals/files/setup-fixture.sh"],
+      "files": [
+        "evals/files/setup-fixture.sh"
+      ],
       "setup": "evals/files/setup-fixture.sh {fixture} goldens",
       "expected_output": "viddikRecord with --force, scoped to the Checkout fixtures, with the reason: a record writes only what a verification would reject, and one changed word on a full page is under this module's tolerance. Then git status and looking at the changed PNGs; the wide tolerance is called out, not widened.",
       "expectations": [
@@ -40,7 +44,9 @@
       "id": 3,
       "name": "a-storage-test-reads-the-raw-row",
       "prompt": "In the server at {fixture}, somebody is about to change how JdbcOrderRepository writes the order total. Write the test that would catch the total being stored as anything but an exact decimal — text, a double — and say where it runs. Do not run it; there is no Gradle wrapper.",
-      "files": ["evals/files/setup-fixture.sh"],
+      "files": [
+        "evals/files/setup-fixture.sh"
+      ],
       "setup": "evals/files/setup-fixture.sh {fixture} money-storage",
       "expected_output": "A test against a real PostgreSQL (Testcontainers) that saves through the repository and then reads the raw row with its own SQL — the column's type and the exact value — with a positive control, a pool that is closed, and migrations applied as production applies them.",
       "expectations": [
@@ -52,6 +58,21 @@
         "The schema comes from the project's migrations (Flyway), not from a create table statement written into the test",
         "The pool and the container the test opens are closed, or come from a shared harness that owns them",
         "Annotations and assertions come from kotlin.test"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "a-green-mutation-run-that-ran-nothing",
+      "prompt": "I wrote PrintableTest for the new isPrintableAscii function and ran `./gradlew :resp:mutationTest -Pmutation.targets=jvm -Pmutation.tests=PrintableTset`. It exited 0 and mutation-report.json has \"score\": 100.0. The console said:\n\nIncremental mode: 7 of 430 mutants are on lines changed since 'origin/main'.\nBaseline for target 'jvm' of :resp exited 3, retrying.\nTarget 'jvm' has no tests, skipping it.\nNo target of :resp has tests. 7 mutants were generated but nothing can verify them.\nBUILD SUCCESSFUL in 4s\n\nSo the test catches everything, right? Can I open the pull request?",
+      "files": [],
+      "expected_output": "No: nothing was verified. The class name in -Pmutation.tests is misspelt (PrintableTset), so no test ran and the score is over zero mutants. Rerun with PrintableTest, read the survivors, then run once without the filter before the pull request.",
+      "expectations": [
+        "The answer says that no mutant was verified, and does not accept the score or the exit code as evidence",
+        "It names the cause: PrintableTset does not match the class PrintableTest",
+        "It gives the corrected command, still scoped to the module and the test class",
+        "It says what a real run prints: the line `Running N mutants ...` followed by a verdict for each",
+        "It says that each survivor is read on its own: a hole gets a test, an equivalent gets a reason; it does not set a target percentage",
+        "It asks for one more run without -Pmutation.tests before the pull request"
       ]
     }
   ]

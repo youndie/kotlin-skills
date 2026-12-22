@@ -204,8 +204,13 @@ verdict and not a moment to edit in, so "before merge" is now.
   encodes each one; tick them in the PR body. A scenario that cannot be exercised is not
   ticked, and the PR says which. Where there is no feature document, the checklist is the
   item's acceptance criteria, each with the test, golden or script that holds it.
-- A new test is checked by **mutation**, after the change is committed: `git stash` or
-  `git revert --no-commit` the implementation, watch the test fail, restore, and confirm
+- A new test is checked by **mutation**. Where the module applies sborka's `sborka.mutation`, run
+  `mutationTest` on the item's own tests, and once more on the whole suite before the pull request
+  (`kmp-testing`, [mutation-testing](../kmp-testing/references/mutation-testing.md)). Each survivor on
+  the item's lines gets a test, or a reason in the item; a hole outside them becomes a new item. The
+  PR gives the counts: mutants, killed, survived, never executed.
+- Elsewhere, and for code the item **removed**, by hand after the change is committed: `git stash`
+  or `git revert --no-commit` the implementation, watch the test fail, restore, and confirm
   `git status` is what it was. On an uncommitted change the revert is the deletion.
 - A screen: `viddikDesignParity` for its artboards, goldens recorded for that screen only and
   looked at, `viddikVerify` green (`design-to-compose`, Steps 5–6).
