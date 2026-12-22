@@ -454,7 +454,7 @@ fun Route.withAnyRole(vararg roles: String, build: Route.() -> Unit) = roleScope
 fun Throwable.clientErrorStatus(): HttpStatusCode? = when (this) {
     is BadRequestException -> HttpStatusCode.BadRequest
     is NotFoundException -> HttpStatusCode.NotFound
-    is UnsupportedMediaTypeException -> HttpStatusCode.UnsupportedMediaType
+    is UnsupportedMediaTypeException, is CannotTransformContentToTypeException -> HttpStatusCode.UnsupportedMediaType
     is PayloadTooLargeException -> HttpStatusCode.PayloadTooLarge
     else -> null
 }
