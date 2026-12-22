@@ -1,6 +1,6 @@
 ---
 name: kmp-testing
-description: "Write, place and run tests in a Kotlin Multiplatform project with a Ktor server and a Compose client: which suite a test belongs in, kotlin.test, fakes versus mocks, storage against a real database through the raw document, one test per build, view-model tests over stateIn, MockEngine, Compose UI tests on Content, screenshots, Koin graph tests, mutation checks. Use for 'write a test', 'add coverage', 'test the view model / route / repository / screen', 'why did the green build miss this bug'."
+description: "Write, place and run tests in a Kotlin Multiplatform project with a Ktor server and a Compose client: which suite a test belongs in, kotlin.test, fakes versus mocks, storage against a real database through the raw document, one test per build, view-model tests over stateIn, MockEngine, Compose UI tests on Content, screenshots, Koin graph tests, mutation testing with kaputt (`mutationTest`). Use for 'write a test', 'add coverage', 'does this test catch anything', 'run the mutants', 'a surviving mutant', 'прогони мутации', 'test the view model / route / repository / screen', 'why did the green build miss this bug'."
 ---
 
 # Testing a Kotlin Multiplatform product
@@ -369,10 +369,18 @@ Traps that turn a green run into an unchecked one:
 
 ## Test the test
 
-A green test does not prove it guards anything. Check a new test by **mutation**: undo the
-change, confirm the test goes red, and that it is the one going red. If the mutation breaks
-**more** tests than expected, the change reaches further than the commit message claims; if it
-breaks **nothing**, the test is not guarding what it was written for (the reference learned that
+A green test does not prove it guards anything. Check a new test by **mutation**:
+
+- **The module applies `io.github.youndie.sborka.mutation`** — run
+  `./gradlew :<module>:mutationTest -Pmutation.targets=jvm -Pmutation.tests=<NewTest>`. It mutates only the lines
+  changed since `origin/main`. Read the survivors, not the exit code: it is 0 with survivors, and 0 when a
+  misspelt class name ran nothing. The loop, its traps, what to do with a survivor and how to apply the
+  plugin: [references/mutation-testing.md](references/mutation-testing.md).
+- **It does not, or the change removed code or sits in a `@Composable`** — by hand: commit, undo the change,
+  confirm that the test goes red, and that it is the one going red. If **more** tests break than expected,
+  the change reaches further than the commit message claims.
+
+If **nothing** breaks, the test is not guarding what it was written for (the reference learned that
 a body-parsing check passed without `StatusPages`: Ktor already answered that way, and the test
 actually guarded that the blanket handler does not spoil it — the KDoc had to be corrected). And
 the reverse: an assertion that cannot fail (`assertTrue` derived from a status just asserted) is
