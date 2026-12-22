@@ -27,12 +27,15 @@ files included. `-Pmutation.tests` takes class names, without a package if you l
 the baseline and every mutant to those tests. On a small module that is seconds: a new function in
 kesh's `:resp`, 7 mutants, took 6 s.
 
+Name the module's task: with the filter, `./gradlew mutationTest` over the whole build fails in every
+other changed module, which has no such test.
+
 A survivor there means **those** tests miss the line; another test may still catch it. Before the
 pull request, run once more without `-Pmutation.tests`.
 
 ## Read the output, not the exit code
 
-A run with survivors exits 0. So does a run that verified nothing. Three lines decide what the run
+A run with survivors exits 0. So does a run whose scope is empty. Three lines decide what the run
 means:
 
 | line | meaning |
@@ -43,8 +46,10 @@ means:
 
 Runs that look fine and are not:
 
-- **A misspelt test class.** `Target 'jvm' has no tests, skipping it`, then `BUILD SUCCESSFUL`, and
-  `mutation-report.json` says `"score": 100.0` over zero mutants.
+- **A misspelt test class, before sborka 0.5.0.162.** `Target 'jvm' has no tests, skipping it`, then
+  `BUILD SUCCESSFUL`, and `mutation-report.json` says `"score": 100.0` over zero mutants. From
+  0.5.0.162 the run fails and names the filter, and a run that measured nothing has the score `n/a`.
+  One wrong name next to a right one still goes unnoticed on any version.
 - **A failed build.** It leaves the previous run's report on disk. Check the exit code first, then
   the report.
 - **A stale `origin/main`.** The scope is then other people's changes too. A checkout without git,
