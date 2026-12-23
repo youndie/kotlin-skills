@@ -63,10 +63,13 @@ node <this skill>/scripts/canvas-references.mjs --page <that saved file> --out <
 
 It extracts the artboards, `canvas.json` and images into `design/.canvas/`, wraps each artboard
 as a standalone document and renders it with headless Chrome at the artboard's `canvas.json`
-size, writing `<sanitised stem>.png` plus a `manifest.json`. It needs `node` and a Chrome or
-Chromium (`--chrome <binary>` or `$CHROME` when it is not in the usual place). Only one screen
-of a many-screen canvas? `--only "Checkout*"` (a glob over the artboard stems). A PNG that looks
-wrong? `--keep` leaves the wrapped `<stem>.render.html` next to the artboards to open by hand.
+size, writing `<sanitised stem>.png` plus a `manifest.json`. The size is read from either shape
+the index comes in: `"artboards": [{"file": …, "w": …, "h": …}]`, or `"boards": {"<file>": {"w": …,
+"h": …}}`, which a canvas saved by Claude Design carries today (`"v": 3`). The PNG is named after
+the file in both; a board's `title` and the index's `order` are not read. It needs `node` and a
+Chrome or Chromium (`--chrome <binary>` or `$CHROME` when it is not in the usual place). Only one
+screen of a many-screen canvas? `--only "Checkout*"` (a glob over the artboard stems). A PNG that
+looks wrong? `--keep` leaves the wrapped `<stem>.render.html` next to the artboards to open by hand.
 
 **The two other shapes a canvas comes in**, both served by `--dir`:
 
@@ -118,8 +121,11 @@ a 390x844 PNG. The warnings that matter:
 - **`no size in canvas.json`** — rendered at 400x400. A reference of the wrong size is reported by
   parity as `SIZE_MISMATCH` and never scored. The size is layout metadata, not design: take it
   from the designer or from the root element's `width`/`height`, write it into
-  `design/.canvas/canvas.json`, and re-run with `--dir design/.canvas` — a `--page` run
-  re-extracts from the saved page and would wipe the edit.
+  `design/.canvas/canvas.json` in the shape the file already has (an entry of `artboards`, or
+  the file's key under `boards`), and re-run with `--dir design/.canvas` — a `--page` run
+  re-extracts from the saved page and would wipe the edit. When every artboard carries this
+  warning, open `canvas.json` before asking anyone for sizes: they may be there in a shape the
+  script does not read, which is how `boards` was found, and that is a defect of the script.
 - **`_blob/` image references** — an image uploaded to the canvas as an asset is not in the
   page and renders as a broken image; the script warns, and the artboard needs the file
   embedded (or handed over next to the `.dc.html`) before its PNG is a reference.
