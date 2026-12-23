@@ -15,6 +15,10 @@
 // HTML document and rendered by headless Chrome (`--chrome`, `$CHROME`, or the usual install
 // locations). No dependencies; node 18+.
 //
+// The size of an artboard is read from canvas.json in either shape: `"artboards": [{file, w, h}]`,
+// or `"boards": {"<file>": {w, h}}`, which a canvas saved by Claude Design carries (`"v": 3`). An
+// artboard with a size in neither is rendered at 400x400 and says so.
+//
 // A canvas exported from claude.ai/design is often ONE file holding several screens - fixed-size
 // frames laid out on a page with captions around them - rather than one artboard per screen.
 // `--list-frames` finds those frames (the outermost elements with an inline pixel width and
@@ -78,6 +82,29 @@ function readCanvas(dir) {
   const path = join(dir, CANVAS_FILE)
   if (!existsSync(path)) return { artboards: [] }
   try { return JSON.parse(readFileSync(path, 'utf8')) } catch (e) { warn('canvas.json does not parse (' + e.message + '); every artboard falls back to ' + DEFAULT_SIZE.w + 'x' + DEFAULT_SIZE.h); return { artboards: [] } }
+}
+
+function hasSize(entry) { return Boolean(entry) && Number.isFinite(entry.w) && Number.isFinite(entry.h) }
+
+/**
+ * Each artboard's frame by file name, from either shape the index comes in: the `artboards` array
+ * of `{file, w, h}`, or the `boards` object keyed by file name that a canvas saved by Claude Design
+ * carries (`"v": 3`). Read from the array alone, a v3 canvas gave every artboard the 400x400
+ * fallback. An index that has both keeps the array's size, so what rendered before renders the
+ * same; `boards` fills in only where the array has no size. `order` and `title` of the v3 index
+ * are not read: the reference is named after the file, which is what the fixture is named after,
+ * and a title is free text for people ("1 · Settings").
+ */
+function readLayout(canvas) {
+  const layout = new Map()
+  if (!canvas || typeof canvas !== 'object') return layout
+  if (canvas.boards && typeof canvas.boards === 'object' && !Array.isArray(canvas.boards)) {
+    for (const [file, board] of Object.entries(canvas.boards)) if (board && typeof board === 'object') layout.set(file, board)
+  }
+  for (const a of Array.isArray(canvas.artboards) ? canvas.artboards : []) {
+    if (a && typeof a.file === 'string' && (hasSize(a) || !hasSize(layout.get(a.file)))) layout.set(a.file, a)
+  }
+  return layout
 }
 
 /** viddik's `fileNameFor`: everything outside [A-Za-z0-9_.-] becomes "_". */
@@ -224,7 +251,7 @@ if (pagePath) {
 dir = resolve(dir)
 
 const canvas = readCanvas(dir)
-const layout = new Map((Array.isArray(canvas.artboards) ? canvas.artboards : []).filter(a => a && typeof a.file === 'string').map(a => [a.file, a]))
+const layout = readLayout(canvas)
 const only = arg('only') ? globToRegex(arg('only')) : null
 const frameNames = new Map(args('frame').map(spec => {
   const eq = spec.indexOf('=')
@@ -274,7 +301,7 @@ for (const file of boards) {
   }
 
   const entry = layout.get(file)
-  const sized = entry && Number.isFinite(entry.w) && Number.isFinite(entry.h)
+  const sized = hasSize(entry)
   const w = sized ? Math.round(entry.w) : DEFAULT_SIZE.w
   const h = sized ? Math.round(entry.h) : DEFAULT_SIZE.h
   const warnings = []
